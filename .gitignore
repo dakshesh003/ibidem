@@ -1,0 +1,4 @@
+node_modules/
+dist/
+.ibidem/sessions/
+*.log

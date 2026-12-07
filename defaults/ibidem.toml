@@ -1,0 +1,95 @@
+# Default configuration. Every key here is REQUIRED by the schema, so this file
+# is the single source of defaults and doubles as the reference documentation.
+#
+# Layers, later wins:  this file  <  user config  <  project config  <  command-line flags
+#   user config:    <home>/.ibidem/config.toml
+#   project config: <project>/.ibidem/config.toml
+# A project config may only TIGHTEN permissions and cannot change model.base_url
+# or api_key_env, unless you pass --trust-project. See the security section.
+
+[model]
+# Only "openai-compatible" exists for now (OpenAI, Ollama, llama.cpp server, vLLM, LM Studio).
+provider = "openai-compatible"
+# Endpoint root; "/chat/completions" is appended. This default is Ollama.
+base_url = "http://localhost:11434/v1"
+# The NAME of the environment variable that holds the API key. Never the key itself.
+# If the variable is unset, no Authorization header is sent (fine for local servers).
+api_key_env = "LLM_API_KEY"
+# Model used for the main loop. These are example Ollama tags that support tool calls.
+default = "llama3.1:8b"
+# Smaller, cheaper model for mechanical tasks (see [tasks]).
+cheap = "llama3.2:3b"
+# Per-request timeout in seconds.
+timeout_seconds = 120
+# Retries for network errors, HTTP 429 and 5xx (not for 4xx client errors).
+max_retries = 2
+retry_delay_ms = 500
+
+# Per-model overrides, keyed by the exact model name. Prices (per million tokens)
+# are what make limits.max_cost_usd enforceable. Example:
+# [model.overrides."llama3.1:8b"]
+# temperature = 0.2
+# max_tokens = 4096
+# price_in_per_mtok = 0.0
+# price_out_per_mtok = 0.0
+# extra_body = { num_ctx = 16384 }     # merged into the request body as-is
+[model.overrides]
+
+# Per-task model choice. Values: "default", "cheap", or any model name. Example:
+# [tasks]
+# ocr_cleanup = "cheap"
+# verifier = "some-other-model"
+[tasks]
+
+[agent]
+# Path to a system prompt file (relative to the project). Empty = the built-in prompts/system.md.
+system_prompt_file = ""
+
+[limits]
+# A run stops cleanly when ANY limit is hit. Limits apply per user message.
+max_turns = 30                 # model calls
+max_total_tokens = 400000      # input + output summed over the run; 0 = unlimited
+max_cost_usd = 0               # 0 = unlimited. If > 0, the model needs prices in [model.overrides]
+max_wall_seconds = 900
+max_tool_output_chars = 20000  # longer tool output is truncated, with a note to the model
+max_read_bytes = 20000000      # the read tool refuses larger files unless a line range is given
+
+[permissions]
+# Per permission class: "auto" (just do it), "ask" (human approves), "deny".
+read = "auto"
+write = "ask"
+bash = "ask"
+network = "ask"
+ledger_status_change = "ask"
+# Path allow-lists, relative to the project. Paths outside them are DENIED, not asked,
+# whatever the mode above says. Symlinks are resolved before checking.
+read_paths = ["."]
+write_paths = ["."]
+# Writes into the data directories (.ibidem/ in the project and in your home) are always denied
+# to the agent, so it cannot edit its own config, extensions or logs.
+# Per-tool override of the class above, keyed by tool name. Example:  edit = "auto"
+[permissions.tools]
+
+[ledger]
+# Used from Stage 3 onward; present here so the file is complete.
+require_verbatim_quote = true
+verifier = true
+
+[sandbox]
+# Where the bash tool runs. "docker" (default, recommended), "local" (restricted directory,
+# NOT a security boundary), or "ssh" (not implemented yet).
+backend = "docker"
+# Network inside the sandbox. Off by default.
+network = false
+image = "python:3.12-slim"
+memory = "1g"
+default_timeout_seconds = 60
+max_timeout_seconds = 600
+
+[session]
+# Where session logs (JSONL) are written, relative to the project.
+dir = ".ibidem/sessions"
+
+[ui]
+language = "en"   # reserved: only English strings exist so far
+theme = "maroon"  # maroon | slate | plain
