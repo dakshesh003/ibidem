@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   closeSync,
   mkdirSync,
@@ -75,7 +76,7 @@ const write = defineTool<{ path: string; content: string }>({
     const abs = resolve(ctx.cwd, a.path);
     mkdirSync(dirname(abs), { recursive: true });
     // Write-then-rename so a crash never leaves a half-written research file.
-    const tmp = `${abs}.tmp-${process.pid}`;
+    const tmp = `${abs}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
     writeFileSync(tmp, a.content, "utf8");
     renameSync(tmp, abs);
     return `Wrote ${Buffer.byteLength(a.content)} bytes to ${a.path}`;
@@ -108,7 +109,7 @@ const edit = defineTool<{ path: string; old: string; new: string }>({
       throw new Error(
         `\`old\` text appears ${count} times; add surrounding context to make it unique`,
       );
-    const tmp = `${abs}.tmp-${process.pid}`;
+    const tmp = `${abs}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
     // split/join instead of String.replace so "$&" in `new` is not treated as a pattern.
     writeFileSync(tmp, text.split(a.old).join(a.new), "utf8");
     renameSync(tmp, abs);

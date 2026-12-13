@@ -15,11 +15,14 @@ export type EventType =
   | "session_start"
   | "system"
   | "user"
+  | "steer"
   | "model_output"
   | "tool_call"
   | "approval"
   | "tool_result"
   | "tool_error"
+  | "verify_gate"
+  | "compact"
   | "limit"
   | "run_end";
 
@@ -143,11 +146,14 @@ export class Session {
 
   /** Rebuild the conversation the model has seen. */
   messages(): Message[] {
-    const out: Message[] = [];
+    let out: Message[] = [];
     for (const e of this.events) {
       // Our own writer produced these fields; the file is trusted like config.
-      if (e.type === "system" || e.type === "user")
+      if (e.type === "compact" && Array.isArray(e.messages)) out = [...(e.messages as Message[])];
+      else if (e.type === "system" || e.type === "user")
         out.push({ role: e.type, content: e.content as string });
+      else if (e.type === "verify_gate") out.push({ role: "user", content: e.nudge as string });
+      else if (e.type === "steer") out.push({ role: "user", content: String(e.content) });
       else if (e.type === "model_output") out.push(e.message as Message);
       else if (e.type === "tool_result")
         out.push({

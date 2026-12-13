@@ -42,8 +42,28 @@ retry_delay_ms = 500
 [tasks]
 
 [agent]
-# Path to a system prompt file (relative to the project). Empty = the built-in prompts/system.md.
+# Active profile: "default" (general autonomous research & engineering with full Hermes toolset),
+# or specialized niche profiles: "math", "sec", "quant", "patent", "history".
+profile = "default"
+# Path to a system prompt file (relative to the project). Empty = the profile's built-in prompt.
 system_prompt_file = ""
+
+[verify]
+# Deterministic turn-end verification stop-gate (inspired by Hermes Agent verify-on-stop).
+enabled = true
+max_attempts = 2
+
+[compact]
+# Context compaction defaults. auto_threshold_tokens = 0 disables automatic compaction.
+auto_threshold_tokens = 0
+protect_last_turns = 2
+min_prune_chars = 1200
+
+[evolve]
+# Harness^2 recursive self-improvement & experience library (.ibidem/harness/<profile>/).
+auto_reflect = false
+max_guardrail_chars = 2400
+default_k = 1
 
 [limits]
 # A run stops cleanly when ANY limit is hit. Limits apply per user message.

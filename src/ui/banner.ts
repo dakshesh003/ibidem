@@ -4,6 +4,7 @@ import { type Style, padRightVisible, truncateVisible, visibleLength } from "./s
 
 export interface BannerInfo {
   model: string;
+  profile?: string;
   baseUrl: string;
   apiKeyEnv?: string;
   apiKeySet: boolean;
@@ -96,6 +97,7 @@ export function renderBanner(info: BannerInfo, st: Style, width = 80): string {
 
     const leftRows = [
       kv("Model", st.gold(st.bold(info.model)), leftW),
+      kv("Profile", st.accent(info.profile ?? "default"), leftW),
       kv("Endpoint", endpointLine, leftW),
       kv("Auth", authValue, leftW),
       kv("Session", st.text(info.sessionId), leftW),
@@ -115,8 +117,9 @@ export function renderBanner(info: BannerInfo, st: Style, width = 80): string {
       `   ${truncateVisible(st.text(toolList), rightW - 4)}`,
       ` ${st.dim(`theme:${info.theme}`)}`,
       ` ${st.accent(st.bold("Commands"))}`,
-      `   ${st.dim("/help  /model  /sessions")}`,
-      `   ${st.dim("/tools /config /clear /exit")}`,
+      `   ${st.dim("/palette  /compact  /profile")}`,
+      `   ${st.dim("/help     /model    /sessions")}`,
+      `   ${st.dim("/tools    /config   /exit")}`,
     ];
 
     const rowCount = Math.max(leftRows.length, rightRows.length);
@@ -142,6 +145,7 @@ export function renderBanner(info: BannerInfo, st: Style, width = 80): string {
 
     lines.push(top);
     lines.push(row("Model", st.gold(st.bold(info.model))));
+    if (info.profile) lines.push(row("Profile", st.accent(info.profile)));
     lines.push(row("Endpoint", endpointLine));
     lines.push(row("Auth", authValue));
     lines.push(row("Session", st.text(info.sessionId)));

@@ -1,4 +1,4 @@
-import type { Style } from "./style.js";
+import { truncateVisible, type Style } from "./style.js";
 
 const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const ESC = String.fromCharCode(27);
@@ -6,6 +6,7 @@ const ESC = String.fromCharCode(27);
 export interface Spinner {
   start(label: string): void;
   update(label: string): void;
+  setDraft(draft: string): void;
   stop(): void;
 }
 
@@ -15,14 +16,21 @@ export function createSpinner(st: Style, stream: NodeJS.WriteStream = process.st
   let frameIdx = 0;
   let startedAt = 0;
   let currentLabel = "";
-  const interactive = Boolean(stream.isTTY) && st.color;
+  let draftText = "";
+  const interactive = Boolean(stream.isTTY);
 
   const render = () => {
     if (!interactive) return;
     const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
     const frame = st.accent(FRAMES[frameIdx % FRAMES.length]!);
     frameIdx++;
-    stream.write(`\r${ESC}[2K${frame} ${st.gold(currentLabel)} ${st.dim(`· ${elapsed}s`)}`);
+    const draftPart = draftText ? `  ${st.accent("›")} ${st.text(draftText)}` : "";
+    const maxW = Math.max(1, (stream.columns ?? 80) - 1);
+    const line = truncateVisible(
+      `${frame} ${st.gold(currentLabel)} ${st.dim(`· ${elapsed}s`)}${draftPart}`,
+      maxW,
+    );
+    stream.write(`\r${ESC}[2K${line}`);
   };
 
   const stop = () => {
@@ -52,5 +60,10 @@ export function createSpinner(st: Style, stream: NodeJS.WriteStream = process.st
     if (interactive && timer) render();
   };
 
-  return { start, update, stop };
+  const setDraft = (draft: string) => {
+    draftText = draft;
+    if (interactive && timer) render();
+  };
+
+  return { start, update, setDraft, stop };
 }

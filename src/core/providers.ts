@@ -1,3 +1,4 @@
+import { readOpenAISseStream } from "../providers/stream.js";
 import type { Config } from "./config.js";
 import type {
   AssistantMessage,
@@ -66,9 +67,11 @@ export function createOpenAICompatible(
         fromWire.set(w, t.name);
       }
       const ov = cfg.overrides[req.model] ?? {};
+      const streaming = Boolean(req.onDelta);
       const body = {
         model: req.model,
         messages: req.messages.map((m) => toWireMessage(m, toWire)),
+        ...(streaming ? { stream: true, stream_options: { include_usage: true } } : {}),
         ...(req.tools.length
           ? {
               tools: req.tools.map((t) => ({
@@ -106,16 +109,25 @@ export function createOpenAICompatible(
           lastErr = new ProviderError(redact(`request failed: ${(e as Error).message}`));
           continue;
         }
-        const text = await res.text();
-        if (res.status === 429 || res.status >= 500) {
-          lastErr = new ProviderError(
-            redact(`HTTP ${res.status}: ${text.slice(0, 300)}`),
+        if (!res.ok) {
+          const errText = await res.text();
+          if (res.status === 429 || res.status >= 500) {
+            lastErr = new ProviderError(
+              redact(`HTTP ${res.status}: ${errText.slice(0, 300)}`),
+              res.status,
+            );
+            continue;
+          }
+          throw new ProviderError(
+            redact(`HTTP ${res.status}: ${errText.slice(0, 300)}`),
             res.status,
           );
-          continue;
         }
-        if (!res.ok)
-          throw new ProviderError(redact(`HTTP ${res.status}: ${text.slice(0, 300)}`), res.status);
+        const ct = res.headers.get("content-type") ?? "";
+        if (streaming && ct.toLowerCase().includes("text/event-stream")) {
+          return await readOpenAISseStream(res, req, fromWire);
+        }
+        const text = await res.text();
         return parseResponse(text, req, fromWire);
       }
       throw lastErr instanceof Error ? lastErr : new ProviderError("request failed");

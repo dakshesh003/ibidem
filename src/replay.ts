@@ -2,6 +2,7 @@ import type { Approver, Executor, RunDeps } from "./core/loop.js";
 import { submit } from "./core/loop.js";
 import { Session, type SessionEvent } from "./core/session.js";
 import type { Message, ModelResponse, Provider } from "./core/types.js";
+import { createVerificationGate } from "./verify/gate.js";
 
 export interface ReplayResult {
   ok: boolean;
@@ -66,6 +67,13 @@ export async function replay(
     approvals.get(callId)?.decision === "allow" ? "allow" : "deny";
 
   const session = Session.create(null);
+  const stopGate = base.config.verify.enabled
+    ? createVerificationGate({
+        profileId: base.config.agent.profile,
+        session,
+        maxAttempts: base.config.verify.max_attempts,
+      })
+    : undefined;
   const messages: Message[] = [];
   const sys = events.find((e) => e.type === "system");
   if (sys) {
@@ -77,7 +85,7 @@ export async function replay(
     for (const e of events) {
       if (e.type === "user")
         await submit(
-          { ...base, provider, session, approver, executor },
+          { ...base, provider, session, approver, executor, ...(stopGate ? { stopGate } : {}) },
           messages,
           String(e.content),
         );

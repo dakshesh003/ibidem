@@ -41,7 +41,32 @@ export const ConfigSchema = z
       })
       .strict(),
     tasks: z.record(z.string(), z.string()),
-    agent: z.object({ system_prompt_file: z.string() }).strict(),
+    agent: z
+      .object({
+        profile: z.enum(["default", "math", "sec", "quant", "patent", "history"]),
+        system_prompt_file: z.string(),
+      })
+      .strict(),
+    verify: z
+      .object({
+        enabled: z.boolean(),
+        max_attempts: z.number().int().min(0).max(10),
+      })
+      .strict(),
+    compact: z
+      .object({
+        auto_threshold_tokens: z.number().int().nonnegative(),
+        protect_last_turns: z.number().int().positive(),
+        min_prune_chars: z.number().int().positive(),
+      })
+      .strict(),
+    evolve: z
+      .object({
+        auto_reflect: z.boolean(),
+        max_guardrail_chars: z.number().int().min(200).max(20000),
+        default_k: z.number().int().min(1).max(5),
+      })
+      .strict(),
     limits: z
       .object({
         max_turns: z.number().int().positive(),

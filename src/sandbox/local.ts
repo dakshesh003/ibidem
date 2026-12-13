@@ -1,5 +1,5 @@
 import type { Sandbox } from "../core/types.js";
-import { runProcess } from "./proc.js";
+import { runProcess, safeEnv } from "./proc.js";
 
 /**
  * Runs commands directly on this machine, in the project directory, with a
@@ -12,10 +12,10 @@ export class LocalSandbox implements Sandbox {
   constructor(private cwd: string) {}
 
   exec(command: string, opts: { timeoutMs: number }) {
-    const env: NodeJS.ProcessEnv = {};
-    for (const k of ["PATH", "LANG", "LC_ALL", "TERM", "TMPDIR"])
-      if (process.env[k]) env[k] = process.env[k];
-    env.HOME = this.cwd;
-    return runProcess("sh", ["-c", command], { cwd: this.cwd, env, timeoutMs: opts.timeoutMs });
+    return runProcess("sh", ["-c", command], {
+      cwd: this.cwd,
+      env: safeEnv(this.cwd),
+      timeoutMs: opts.timeoutMs,
+    });
   }
 }

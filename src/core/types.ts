@@ -33,6 +33,7 @@ export interface ChatRequest {
   messages: Message[];
   tools: ToolSpec[];
   signal?: AbortSignal;
+  onDelta?: (text: string) => void;
 }
 export interface ModelResponse {
   message: AssistantMessage;
@@ -60,4 +61,8 @@ export interface ToolContext {
   config: Config;
   sandbox: Sandbox;
   signal?: AbortSignal;
+  subagentRunner?: (
+    task: string,
+    opts?: { maxTurns?: number; signal?: AbortSignal },
+  ) => Promise<string>;
 }

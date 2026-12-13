@@ -66,6 +66,12 @@ export class Permissions {
     this.remembered.add(toolName);
   }
 
+  withCwd(cwd: string): Permissions {
+    const copy = new Permissions(this.cfg, cwd, this.opts);
+    for (const name of this.remembered) copy.remember(name);
+    return copy;
+  }
+
   check(tool: Tool, args: unknown, ctx: ToolContext): Decision {
     // 1. Path rules apply in every mode, --yolo included.
     for (const { path, access } of tool.paths?.(args, ctx) ?? []) {
