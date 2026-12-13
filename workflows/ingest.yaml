@@ -1,0 +1,13 @@
+name: ingest
+description: Register an archival primary source, extract verbatim claims with location spans, and pause for human review.
+steps:
+  - id: index_source
+    profile: history
+    prompt: "Inspect the target primary source file, verify its [p./f./l.] markers, and prepare metadata for ledger ingestion."
+  - id: propose_claims
+    profile: history
+    prompt: "Extract key factual claims using ledger_add with verbatim quotes strictly inside their stated location spans."
+  - id: human_gate
+    profile: history
+    requires_human_review: true
+    prompt: "Review proposed claims and any auto-generated entity same_as links before marking verified."

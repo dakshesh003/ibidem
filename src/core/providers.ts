@@ -1,3 +1,4 @@
+import { createAnthropic } from "../providers/anthropic.js";
 import { readOpenAISseStream } from "../providers/stream.js";
 import type { Config } from "./config.js";
 import type {
@@ -22,9 +23,10 @@ type Fetch = typeof fetch;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
-// OpenAI function names allow only [A-Za-z0-9_-]. MCP tools will be "server.tool",
+// OpenAI/Anthropic function names allow only [A-Za-z0-9_-]. MCP tools are "server.tool",
 // so the dot (and anything else) is mapped to "__" on the wire and mapped back here.
-const toWire = (name: string) => name.replace(/[^A-Za-z0-9_-]/g, "__");
+export const toWireName = (name: string) => name.replace(/[^A-Za-z0-9_-]/g, "__");
+const toWire = toWireName;
 
 function toWireMessage(m: Message, wire: (n: string) => string): Record<string, unknown> {
   if (m.role === "assistant") {
@@ -190,6 +192,6 @@ export function createProvider(
   env?: NodeJS.ProcessEnv,
   fetchFn?: Fetch,
 ): Provider {
-  // Stage 5 adds "anthropic" behind this same switch.
+  if (cfg.provider === "anthropic") return createAnthropic(cfg, env, fetchFn);
   return createOpenAICompatible(cfg, env, fetchFn);
 }

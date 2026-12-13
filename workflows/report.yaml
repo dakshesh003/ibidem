@@ -1,0 +1,13 @@
+name: report
+description: Export a verified-only research report with Chicago footnotes, bibliography, and unverified/disputed appendix.
+steps:
+  - id: audit_verified
+    profile: history
+    prompt: "List all verified, proposed, and disputed claims via ledger_search and confirm citations."
+  - id: review_before_export
+    profile: history
+    requires_human_review: true
+    prompt: "Confirm human sign-off on verified claims before generating final report exports."
+  - id: generate_report
+    profile: history
+    prompt: "Export Markdown, HTML, BibTeX, and CSL JSON artifacts citing only verified claims in the body."

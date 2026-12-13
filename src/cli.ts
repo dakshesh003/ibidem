@@ -1,17 +1,26 @@
 #!/usr/bin/env node
-import { copyFileSync, existsSync, mkdirSync, readSync } from "node:fs";
+import { existsSync, mkdirSync, copyFileSync, readSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { CLI_ALIAS, CLI_NAME, DATA_DIR, TAGLINE, VERSION } from "./constants.js";
 import { builtinTools } from "./builtin/tools.js";
 import { compactMessages, estimateMessagesTokens } from "./compact/index.js";
 import { ConfigError, DEFAULTS_PATH, loadConfig, parseSetFlags } from "./core/config.js";
-import type { RunDeps } from "./core/loop.js";
+import type { Executor, RunDeps } from "./core/loop.js";
 import { Permissions } from "./core/permissions.js";
 import { createProvider } from "./core/providers.js";
+import { runEvalSuite } from "./evals/runner.js";
 import { evolveTask, reflectOnSession } from "./evolve/engine.js";
+import { exportReport, type ExportFormat } from "./export/report.js";
+import { loadExtensions } from "./ext/loader.js";
+import { LedgerStore } from "./ledger/store.js";
+import type { CalendarKind, ClaimStatus } from "./ledger/types.js";
+import { runArchiveStdioServer } from "./mcp/archive-server.js";
+import { connectConfiguredMcpServers } from "./mcp/client.js";
 import { getProfile } from "./profiles/index.js";
 import { replay } from "./replay.js";
+import { appendInboxFinding, listScheduledJobs } from "./scheduler/index.js";
 import { Session, hashConfig, listSessions } from "./core/session.js";
 import { ToolRegistry } from "./core/tools.js";
 import type { Message } from "./core/types.js";
@@ -24,6 +33,10 @@ import { makeStyle } from "./ui/style.js";
 import { runInteractive } from "./ui/terminal.js";
 import { createVerificationGate } from "./verify/gate.js";
 
+import { listWorkflows, loadWorkflow } from "./workflows/runner.js";
+
+const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
+
 const HELP = `${CLI_NAME} (alias: ${CLI_ALIAS}) ${VERSION}
 ${TAGLINE}
 
@@ -33,6 +46,12 @@ Usage:
   ${CLI_NAME} sessions                  list saved sessions
   ${CLI_NAME} evolve "<task>"           run Harness^2 Propose-Probe-Compose self-improvement
   ${CLI_NAME} reflect                   distill lessons from a saved session into Experience Library
+  ${CLI_NAME} ledger <cmd>              manage source ledger (add-source | list | verify)
+  ${CLI_NAME} export [--format md|...]  export verified-only report + appendix
+  ${CLI_NAME} eval [--suite <path>]     run provenance evaluation suite
+  ${CLI_NAME} workflow list|show <name> inspect research YAML workflows
+  ${CLI_NAME} schedule list|dry-run     inspect or dry-run scheduled inbox jobs
+  ${CLI_NAME} mcp-archive [--network]   start stdio archival MCP server
 
 Options:
   -p, --print            run once; print only the final answer (stdin is the prompt if none given)
@@ -88,12 +107,28 @@ async function main(): Promise<number> {
       cwd: { type: "string" },
       yolo: { type: "boolean" },
       "trust-project": { type: "boolean" },
+      format: { type: "string" },
+      title: { type: "string" },
+      author: { type: "string" },
+      "archive-ref": { type: "string" },
+      date: { type: "string" },
+      calendar: { type: "string" },
+      status: { type: "string" },
+      actor: { type: "string" },
+      "human-approved": { type: "boolean" },
+      out: { type: "string" },
+      suite: { type: "string" },
+      network: { type: "boolean" },
       version: { type: "boolean", short: "v" },
       help: { type: "boolean", short: "h" },
     },
   });
   if (v.help) return (console.log(HELP), 0);
   if (v.version) return (console.log(VERSION), 0);
+  if (positionals[0] === "mcp-archive") {
+    await runArchiveStdioServer({ allowNetwork: v.network ?? false });
+    return 0;
+  }
 
   const cwd = resolve(v.cwd ?? process.cwd());
   if (positionals[0] === "init") {
@@ -129,12 +164,124 @@ async function main(): Promise<number> {
       console.log(`${s.id}  ${String(s.bytes).padStart(8)} B  ${s.firstUser}`);
     return 0;
   }
+  if (positionals[0] === "eval") {
+    const rep = runEvalSuite(cwd, v.suite ?? "evals/cases/suite.json");
+    console.log(`Eval ${rep.suite}: ${rep.passed}/${rep.total} passed`);
+    for (const r of rep.results) {
+      console.log(`  [${r.passed ? "PASS" : "FAIL"}] ${r.id} (${r.kind}): ${r.detail}`);
+    }
+    return rep.failed === 0 ? 0 : 2;
+  }
+  if (positionals[0] === "workflow") {
+    const sub = positionals[1] ?? "list";
+    if (sub === "show") {
+      const wf = loadWorkflow(positionals[2] ?? "", cwd, REPO_ROOT);
+      console.log(`${wf.name}: ${wf.description}`);
+      for (const s of wf.steps) {
+        console.log(
+          `  - ${s.id} [${s.profile ?? "default"}]${s.requires_human_review ? " (human_review)" : ""}: ${s.prompt}`,
+        );
+      }
+      return 0;
+    }
+    for (const wf of listWorkflows(cwd, REPO_ROOT)) {
+      console.log(`${wf.name.padEnd(14)} ${wf.steps.length} steps  ${wf.description}`);
+    }
+    return 0;
+  }
+  if (positionals[0] === "schedule") {
+    const sub = positionals[1] ?? "list";
+    const jobs = listScheduledJobs(config);
+    if (sub === "dry-run") {
+      const jobName = positionals[2] ?? jobs[0]?.name;
+      if (!jobName) return (console.error("no scheduled job specified or configured"), 1);
+      const job = jobs.find((j) => j.name === jobName);
+      if (!job) return (console.error(`unknown job: ${jobName}`), 1);
+      const out = appendInboxFinding(
+        cwd,
+        config.scheduler.inbox_file,
+        job.name,
+        `[DRY-RUN] Schedule: ${job.parsed.description}\nPrompt: ${job.prompt}`,
+      );
+      console.log(`Wrote dry-run finding to ${out}`);
+      return 0;
+    }
+    if (!jobs.length) console.log("No scheduled jobs configured.");
+    for (const j of jobs) {
+      console.log(`${j.name}  enabled=${j.enabled}  ${j.parsed.description}`);
+    }
+    return 0;
+  }
+  if (positionals[0] === "ledger") {
+    const sub = positionals[1] ?? "list";
+    const store = new LedgerStore(cwd);
+    try {
+      if (sub === "add-source") {
+        const file = positionals[2];
+        if (!file) return (console.error("usage: ibidem ledger add-source <file> --title <t>"), 1);
+        const res = store.addSource({
+          filePath: file,
+          title: v.title ?? file,
+          ...(v.author ? { author: v.author } : {}),
+          ...(v["archive-ref"] ? { archiveRef: v["archive-ref"] } : {}),
+          ...(v.date ? { date: v.date } : {}),
+          ...(v.calendar ? { calendar: v.calendar as CalendarKind } : {}),
+        });
+        console.log(`Added ${res.source.id} (${res.spanCount} spans)`);
+        return 0;
+      }
+      if (sub === "verify") {
+        const claimId = positionals[2];
+        if (!claimId)
+          return (console.error("usage: ibidem ledger verify <claim_id> --actor <name>"), 1);
+        const updated = store.verifyClaim({
+          claimId,
+          status: (v.status as ClaimStatus | undefined) ?? "verified",
+          actor: v.actor ?? "",
+          humanApproved: v["human-approved"] ?? false,
+          requireHumanApproval: config.ledger.require_human_approval,
+        });
+        console.log(`Updated ${updated.id} -> ${updated.status} (actor=${updated.actor ?? ""})`);
+        return 0;
+      }
+      console.log(
+        JSON.stringify(
+          { sources: store.listSources(), claims: store.listClaims(), links: store.listLinks() },
+          null,
+          2,
+        ),
+      );
+      return 0;
+    } finally {
+      store.close();
+    }
+  }
+  if (positionals[0] === "export") {
+    const store = new LedgerStore(cwd);
+    try {
+      const fmt = (v.format ?? "md") as ExportFormat;
+      const res = await exportReport({
+        store,
+        format: fmt,
+        ...(v.title ? { title: v.title } : {}),
+        ...(v.out ? { outPath: resolve(cwd, v.out) } : {}),
+      });
+      for (const w of res.warnings) console.error(`warning: ${w}`);
+      if (!v.out || (fmt !== "docx" && fmt !== "latex")) console.log(res.content);
+      return 0;
+    } finally {
+      store.close();
+    }
+  }
   if (v.yolo)
     console.error("warning: --yolo approves every action that would ask. Path rules still apply.");
 
   const profile = getProfile(config.agent.profile);
   const registry = new ToolRegistry();
   for (const t of getToolsForProfile(profile.id, builtinTools)) registry.register(t);
+  const mcpState = await connectConfiguredMcpServers(config, registry);
+  for (const err of mcpState.errors) console.error(`warning: mcp ${err}`);
+  const loadedExts = await loadExtensions(config, cwd);
   const permissions = new Permissions(config.permissions, cwd, { yolo: v.yolo ?? false });
   const provider = createProvider(config.model);
   const sandbox = createSandbox(config.sandbox, cwd);
@@ -273,20 +420,71 @@ async function main(): Promise<number> {
           if (out.status === "compacted") msgs.splice(0, msgs.length, ...out.messages);
         }
       : undefined;
+  const extExecutor: Executor | undefined = loadedExts.length
+    ? async (_call, tool, args, toolCtx) => {
+        for (const ext of loadedExts) {
+          const check = await ext.callHook("before_tool", {
+            tool: tool.name,
+            args,
+          });
+          if (check.allow === false) {
+            return {
+              content: `Blocked by extension "${ext.name}": ${check.reason ?? "denied"}`,
+              isError: true,
+            };
+          }
+        }
+        try {
+          const content = await tool.run(args, toolCtx);
+          for (const ext of loadedExts) {
+            await ext.callHook("after_tool", { tool: tool.name, isError: false });
+          }
+          return { content, isError: false };
+        } catch (e) {
+          for (const ext of loadedExts) {
+            await ext.callHook("after_tool", { tool: tool.name, isError: true });
+          }
+          return { content: `Error: ${(e as Error).message}`, isError: true };
+        }
+      }
+    : undefined;
   const deps: Omit<RunDeps, "approver" | "observer"> = {
     ...base,
     provider,
     session,
     ...(stopGate ? { stopGate } : {}),
     ...(preTurn ? { preTurn } : {}),
+    ...(extExecutor ? { executor: extExecutor } : {}),
   };
 
   let prompt = positionals.join(" ").trim();
   const headless = v.print || v.json;
-  if (headless) {
-    if (!prompt && !process.stdin.isTTY) prompt = readStdin().trim();
-    if (!prompt) return (console.error("a prompt is required with --print / --json"), 1);
-    const r = await (v.json ? runJson : runPrint)(deps, messages, prompt);
+  try {
+    if (headless) {
+      if (!prompt && !process.stdin.isTTY) prompt = readStdin().trim();
+      if (!prompt) return (console.error("a prompt is required with --print / --json"), 1);
+      const r = await (v.json ? runJson : runPrint)(deps, messages, prompt);
+      if (config.evolve.auto_reflect) {
+        await reflectOnSession({
+          events: session.events,
+          cwd,
+          config,
+          profileId: profile.id,
+          provider,
+        });
+      }
+      return r.stopReason === "done" ? 0 : 2;
+    }
+    if (!process.stdin.isTTY) {
+      console.error(`stdin is not a terminal; use --print for scripts`);
+      return 1;
+    }
+    await runInteractive(deps, messages, makeStyle(config.ui.theme), {
+      sessionDir,
+      systemPrompt,
+      ...(prompt ? { initial: prompt } : {}),
+      ...(subagentApprover ? { subagentApprover } : {}),
+    });
     if (config.evolve.auto_reflect) {
       await reflectOnSession({
         events: session.events,
@@ -296,28 +494,11 @@ async function main(): Promise<number> {
         provider,
       });
     }
-    return r.stopReason === "done" ? 0 : 2;
+    return 0;
+  } finally {
+    await mcpState.closeAll();
+    await Promise.all(loadedExts.map((x) => x.close()));
   }
-  if (!process.stdin.isTTY) {
-    console.error(`stdin is not a terminal; use --print for scripts`);
-    return 1;
-  }
-  await runInteractive(deps, messages, makeStyle(config.ui.theme), {
-    sessionDir,
-    systemPrompt,
-    ...(prompt ? { initial: prompt } : {}),
-    ...(subagentApprover ? { subagentApprover } : {}),
-  });
-  if (config.evolve.auto_reflect) {
-    await reflectOnSession({
-      events: session.events,
-      cwd,
-      config,
-      profileId: profile.id,
-      provider,
-    });
-  }
-  return 0;
 }
 
 main().then(

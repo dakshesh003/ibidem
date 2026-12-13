@@ -61,6 +61,13 @@ export async function readOpenAISseStream(
     }
     const delta = isObj(choice.delta) ? choice.delta : undefined;
     if (!delta) return;
+    const reasoning =
+      typeof delta.reasoning === "string"
+        ? delta.reasoning
+        : typeof delta.reasoning_content === "string"
+          ? delta.reasoning_content
+          : "";
+    if (reasoning.length > 0) req.onReasoningDelta?.(reasoning);
     if (typeof delta.content === "string" && delta.content.length > 0) {
       content += delta.content;
       req.onDelta?.(delta.content);

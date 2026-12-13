@@ -14,7 +14,10 @@
   "files": [
     "dist",
     "defaults",
-    "prompts"
+    "prompts",
+    "workflows",
+    "evals",
+    "examples"
   ],
   "scripts": {
     "dev": "tsx src/cli.ts",

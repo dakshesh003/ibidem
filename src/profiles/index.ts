@@ -50,7 +50,7 @@ export const PROFILES: Record<ProfileId, ProfileSpec> = {
     title: "Archival & Humanities",
     tagline: "Source-critical historical research that cites everything and invents nothing.",
     promptFile: "system.md",
-    toolNames: [],
+    toolNames: ["ledger_add", "ledger_search", "ledger_verify"],
     verifiableExtensions: [],
     verifierTools: [],
     verifierShellHint: "",

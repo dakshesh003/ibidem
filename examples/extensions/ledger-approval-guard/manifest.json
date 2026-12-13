@@ -1,0 +1,7 @@
+{
+  "name": "ledger-approval-guard",
+  "version": "0.1.0",
+  "entry": "./index.mjs",
+  "trusted": false,
+  "hooks": ["before_tool"]
+}

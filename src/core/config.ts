@@ -29,7 +29,7 @@ export const ConfigSchema = z
   .object({
     model: z
       .object({
-        provider: z.literal("openai-compatible"),
+        provider: z.enum(["openai-compatible", "anthropic"]),
         base_url: z.string().url(),
         api_key_env: EnvName.optional(),
         default: z.string().min(1),
@@ -89,7 +89,55 @@ export const ConfigSchema = z
         write_paths: z.array(z.string()),
       })
       .strict(),
-    ledger: z.object({ require_verbatim_quote: z.boolean(), verifier: z.boolean() }).strict(),
+    ledger: z
+      .object({
+        require_verbatim_quote: z.boolean(),
+        verifier: z.boolean(),
+        require_human_approval: z.boolean(),
+      })
+      .strict(),
+    mcp: z
+      .object({
+        enabled: z.boolean(),
+        servers: z.record(
+          z.string(),
+          z
+            .object({
+              transport: z.enum(["stdio", "http"]),
+              command: z.string().optional(),
+              args: z.array(z.string()).optional(),
+              url: z.string().url().optional(),
+              headers: z.record(z.string(), z.string()).optional(),
+              timeout_seconds: z.number().positive().optional(),
+            })
+            .strict(),
+        ),
+      })
+      .strict(),
+    extensions: z
+      .object({
+        enabled: z.boolean(),
+        allow_in_process: z.boolean(),
+        paths: z.array(z.string()),
+      })
+      .strict(),
+    scheduler: z
+      .object({
+        enabled: z.boolean(),
+        inbox_file: z.string().min(1),
+        jobs: z.record(
+          z.string(),
+          z
+            .object({
+              schedule: z.string().min(1),
+              prompt: z.string().min(1),
+              profile: z.string().optional(),
+              enabled: z.boolean().optional(),
+            })
+            .strict(),
+        ),
+      })
+      .strict(),
     sandbox: z
       .object({
         backend: z.enum(["local", "docker", "ssh"]),
@@ -190,6 +238,15 @@ export function restrictProjectLayer(acc: Obj, layer: Obj, warn: (m: string) => 
   if (isObj(out.model)) {
     drop(out.model, "base_url", "model.base_url could redirect your API key and conversations");
     drop(out.model, "api_key_env", "model.api_key_env could send a different secret");
+  }
+  if (isObj(out.mcp) && out.mcp.enabled === true) {
+    drop(out.mcp, "enabled", "mcp.enabled=true would allow external server execution");
+  }
+  if (isObj(out.extensions) && out.extensions.allow_in_process === true) {
+    drop(out.extensions, "allow_in_process", "extensions.allow_in_process=true is untrusted");
+  }
+  if (isObj(out.scheduler) && out.scheduler.enabled === true) {
+    drop(out.scheduler, "enabled", "scheduler.enabled=true is untrusted");
   }
   return out;
 }

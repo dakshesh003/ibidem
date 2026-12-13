@@ -15,12 +15,13 @@ export default tseslint.config(
     ],
   },
   js.configs.recommended,
-  ...tseslint.configs.recommendedTypeChecked,
+  ...tseslint.configs.recommendedTypeChecked.map((c) => ({ ...c, files: ["**/*.ts"] })),
   // Security plugins: prototype pollution, sandbox escape, eval, child_process sinks.
   { plugins: { security }, rules: security.configs.recommended.rules },
   // Secrets detection, including files it would otherwise skip (package-lock.json etc.).
   { plugins: { "no-secrets": noSecrets }, rules: { "no-secrets/no-secrets": "error" } },
   {
+    files: ["**/*.ts"],
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
@@ -34,6 +35,10 @@ export default tseslint.config(
       // Handlers are deliberately async: they may become await-based later, and a
       // non-awaiting async function is not a bug here (all return promises).
       "@typescript-eslint/require-await": "off",
+    },
+  },
+  {
+    rules: {
       // Agent code legitimately dispatches dynamic keys and dynamic paths from
       // model/tool input that is validated before use; the sinks are guarded by
       // the JSON-schema-only-keys rule and the Permissions allow-list.
@@ -45,7 +50,7 @@ export default tseslint.config(
       "security/detect-disable-mustache-escape": "error",
       "security/detect-eval-with-expression": "error",
       "security/detect-non-literal-require": "error",
-      "security/detect-object-injection": "off",
     },
   },
+  { files: ["**/*.mjs"], ...tseslint.configs.disableTypeChecked },
 );

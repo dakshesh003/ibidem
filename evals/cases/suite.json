@@ -1,0 +1,40 @@
+{
+  "name": "ibidem-provenance-evals",
+  "cases": [
+    {
+      "id": "pepys_fire_awakening_present",
+      "kind": "present",
+      "source": "evals/sources/pepys_1666.txt",
+      "location": "p. 1",
+      "quote": "Jane called us up about three in the morning, to tell us of a great fire they saw in the City.",
+      "expected_pass": true
+    },
+    {
+      "id": "pepys_wrong_page_refusal",
+      "kind": "not_present",
+      "source": "evals/sources/pepys_1666.txt",
+      "location": "p. 1",
+      "quote": "above 300 houses have been burned down tonight",
+      "expected_pass": false
+    },
+    {
+      "id": "fabricated_claim_not_present",
+      "kind": "not_present",
+      "source": "evals/sources/gazette_1666.txt",
+      "location": "p. 1",
+      "quote": "The fire began at noon in Westminster Abbey.",
+      "expected_pass": false
+    },
+    {
+      "id": "time_contradiction_pepys_vs_gazette",
+      "kind": "contradiction",
+      "source": "evals/sources/pepys_1666.txt",
+      "location": "p. 1",
+      "quote": "about three in the morning",
+      "contra_source": "evals/sources/gazette_1666.txt",
+      "contra_location": "p. 1",
+      "contra_quote": "about two of the clock",
+      "expected_pass": true
+    }
+  ]
+}

@@ -34,6 +34,7 @@ export interface ChatRequest {
   tools: ToolSpec[];
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
+  onReasoningDelta?: (text: string) => void;
 }
 export interface ModelResponse {
   message: AssistantMessage;

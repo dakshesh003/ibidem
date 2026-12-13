@@ -1,0 +1,13 @@
+name: investigate
+description: Cross-check historical sources, compare conflicting dates/accounts, and record verified vs disputed claims.
+steps:
+  - id: search_claims
+    profile: history
+    prompt: "Search existing claims with ledger_search and identify contradictions or missing perspectives."
+  - id: cross_check
+    profile: history
+    prompt: "Read corroborating archival files, compare Julian/Gregorian dates on demand, and propose corroborating or disputing claims."
+  - id: verification_gate
+    profile: history
+    requires_human_review: true
+    prompt: "Approve transitions of verified or disputed claims via ledger_verify with explicit human sign-off."

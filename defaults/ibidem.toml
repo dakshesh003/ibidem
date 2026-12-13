@@ -8,7 +8,7 @@
 # or api_key_env, unless you pass --trust-project. See the security section.
 
 [model]
-# Only "openai-compatible" exists for now (OpenAI, Ollama, llama.cpp server, vLLM, LM Studio).
+# Only "openai-compatible" (OpenAI, Ollama, OpenRouter, vLLM, LM Studio) or "anthropic" (/v1/messages).
 provider = "openai-compatible"
 # Endpoint root; "/chat/completions" is appended. This default is Ollama.
 base_url = "http://localhost:11434/v1"
@@ -94,6 +94,24 @@ write_paths = ["."]
 # Used from Stage 3 onward; present here so the file is complete.
 require_verbatim_quote = true
 verifier = true
+require_human_approval = true
+
+[mcp]
+# Model Context Protocol (stdio and Streamable HTTP). Off by default.
+enabled = false
+[mcp.servers]
+
+[extensions]
+# JSON-RPC 2.0 subprocess extensions; in-process requires manifest.trusted + explicit opt-in.
+enabled = true
+allow_in_process = false
+paths = []
+
+[scheduler]
+# Off by default; writes scheduled research briefings strictly to inbox.md.
+enabled = false
+inbox_file = "inbox.md"
+[scheduler.jobs]
 
 [sandbox]
 # Where the bash tool runs. "docker" (default, recommended), "local" (restricted directory,
